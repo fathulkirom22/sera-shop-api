@@ -1,0 +1,79 @@
+services:
+  # MySQL Database - official image
+  mysql:
+    image: mysql:8.0
+    container_name: sera-shop-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: sera_shop_db
+      MYSQL_USER: sera_user
+      MYSQL_PASSWORD: sera_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-ppassword"]
+      timeout: 20s
+      retries: 10
+      interval: 10s
+    networks:
+      - sera-network
+
+  # Redis Cache & Queue
+  redis:
+    image: redis:7
+    container_name: sera-shop-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      timeout: 3s
+      retries: 5
+      interval: 5s
+    volumes:
+      - redis_data:/data
+    networks:
+      - sera-network
+
+  # API Server
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sera-shop-api
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: sera_shop_db
+      DB_USER: sera_user
+      DB_PASSWORD: sera_password
+      REDIS_HOST: sera-shop-redis
+      REDIS_PORT: 6379
+      JWT_SECRET: dev-jwt-secret-key-change-in-production
+      JWT_REFRESH_SECRET: dev-refresh-secret-key-change-in-production
+      LOG_LEVEL: info
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/logs
+    command: npm run dev
+    networks:
+      - sera-network
+
+volumes:
+  mysql_data:
+  redis_data:
+
+networks:
+  sera-network:
+    driver: bridge
